@@ -279,3 +279,30 @@ label.opt{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:12px 1
 label.opt>input{display:inline-block;width:18px;height:18px;margin:0;padding:0;flex:none;accent-color:var(--teal)}
 label.opt:has(input:checked){border-color:var(--teal);background:var(--sky-50)}
 @media (max-width:640px){.task-row{flex-wrap:wrap}.task-row .btn{width:100%;justify-content:center}}
+/* Zoom links */
+.zm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.zm{display:flex;flex-direction:column;gap:14px;padding:18px}
+.zm.ward{border-top:4px solid var(--sky)}
+.zm-h{display:flex;align-items:center;gap:12px}
+.zm-h h3{font-size:16px}
+.zm-h .sub{display:block;margin-top:2px}
+.zm-code{width:44px;height:44px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--navy);color:#fff;font-weight:700;font-size:15px;letter-spacing:.02em}
+.zm-ic{width:44px;height:44px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--sky-50);color:var(--teal)}
+.zm-ic svg{width:22px;height:22px}
+.zm-meta{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+.zm-f{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;cursor:pointer;color:var(--ink)}
+.zm-f:hover{border-color:var(--sky);background:var(--sky-50)}
+.zm-f span{grid-column:1;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.zm-f b{grid-column:1;font:600 15px/1.3 ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+.zm-f svg{grid-column:2;grid-row:1/3;width:15px;height:15px;color:var(--muted)}
+.zm-f.miss{background:var(--warn-50);border-color:#f1d9a8;cursor:default}.zm-f.miss b{color:var(--warn);font-family:inherit}
+.zm-note{margin:-4px 0 0}
+.zm-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.zm-acts .btn{text-decoration:none;color:inherit}.zm-acts .btn.pri{color:#fff}
+.btn svg{width:15px;height:15px}
+.zm-send{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.zm-send .btn{text-decoration:none;color:inherit}
+.mono-t{font-family:ui-monospace,Menlo,Consolas,monospace!important;font-size:13.5px!important;line-height:1.5}
+.zq{display:flex;flex-wrap:wrap;gap:8px}
+.zq .chip b{color:var(--teal)}
+@media (max-width:640px){.zm-grid{grid-template-columns:1fr}.zm-acts .btn{flex:1 1 calc(50% - 6px);justify-content:center}}
