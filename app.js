@@ -26,7 +26,7 @@ const WARD_NAMES = {
 
 /* ---------- Basics ---------- */
 const S = { token:null, data:null, page:'home', spkExtra:[],
-  f:{ q:'', who:'', status:'open' }, cf:{ q:'', view:'open', kind:'' }, af:{ q:'', sp:'' } };
+  f:{ q:'', who:'', status:'open' }, cf:{ q:'', view:'open', kind:'' }, af:{ q:'', sp:'' }, zf:{ q:'' } };
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isT = v => v === true || /^(true|yes)$/i.test(String(v));
@@ -87,13 +87,17 @@ const I = {
   sheet:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
   book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
   ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-  dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
+  dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  zoom:'<rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10.5l6-3.5v10l-6-3.5z"/>',
+  copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>'
 };
 const icon = (k, cls) => `<svg ${cls ? `class="${cls}"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 const PAGES = [
   { id:'home', label:'Home', icon:'home' },
   { id:'todo', label:'Interviews to report', icon:'todo', need: d => d.tasks && d.tasks.length, hot:true },
   { id:'ann', label:'Announcements', icon:'ann' },
+  { id:'zoom', label:'Zoom links', icon:'zoom', need:'zoom' },
   { id:'int', label:'Interviews', icon:'int' },
   { id:'cal', label:'Callings & releases', icon:'calling' },
   { id:'units', label:'High council & units', icon:'units', need:'units' },
@@ -180,7 +184,7 @@ function render() {
   $('#meName').textContent = me.name; $('#meRole').textContent = ROLE[me.role] || '';
   paintAv($('#meAv'), me.name, me.photo);
   paintAv($('#meAvMini'), me.name, me.photo);
-  ({ home:pHome, todo:pTodo, ann:pAnn, int:pInt, cal:pCal, units:pUnits, spk:pSpk, asg:pAsg, ppl:pPpl, acct:pAcct })[S.page]();
+  ({ home:pHome, todo:pTodo, ann:pAnn, zoom:pZoom, int:pInt, cal:pCal, units:pUnits, spk:pSpk, asg:pAsg, ppl:pPpl, acct:pAcct })[S.page]();
 }
 function go(p) { S.page = p; closeMenu(); render(); window.scrollTo(0, 0); }
 
@@ -371,7 +375,11 @@ function pHome() {
     ${myCal.length ? `<ul class="list">${myCal.slice().sort(byInterview).slice(0, 6).map(c => { const [st, cls] = stage(c); return `<li class="item"><div class="grow"><div class="t">${esc(c.Name)}</div>
       <div class="sub">${esc(c.Action)}${c.Ward ? ' · ' + esc(c.Ward) : ''}${c.Calling ? ' · ' + esc(c.Calling) : ''}${c['Interview date'] ? ' · ' + fmtD(c['Interview date']) + (c.Time ? ' ' + esc(c.Time) : '') : ''}</div></div>
       <span class="badge ${cls}">${st}</span></li>`; }).join('')}</ul>` : empty('Nothing in progress.')}
+  </section>` : ''}
+  ${zRows().length ? `<section class="card mt"><div class="card-h"><h2>Zoom invitations · tap to copy</h2><button class="link" data-go="zoom">All Zoom links →</button></div>
+    <div class="zq">${zRows().map(z => `<button class="chip" data-zq="${esc(z.key)}" title="Copy the invitation for ${esc(z.name)}">${z.ward ? `<b>${esc(z.ward)}</b> ` : ''}${esc(z.ward ? '' : z.name)}</button>`).join('')}</div>
   </section>` : ''}`);
+  document.querySelectorAll('#main [data-zq]').forEach(b => b.onclick = () => { const z = zFind(b.dataset.zq); copyText(inviteText(z), 'Invitation copied · ' + z.name); });
   document.querySelectorAll('#main [data-assign]').forEach(b => b.onclick = () => intForm(findInt(b.dataset.assign)));
 }
 
@@ -853,6 +861,159 @@ function drawAsg() {
       <td data-l="Sustained"><div>${sus ? fmtD(c.Sustained, { month:'short', day:'numeric', year:'numeric' }) : esc(c.Sustained || '—')}<div class="sub">${esc(sus ? tenure(c.Sustained) : c.Tenure)}</div></div></td>
       <td data-l="Presidency">${esc(spName(c.SP)) || '<span class="muted">—</span>'}</td></tr>`;
   }).join('') : `<tr><td colspan="7">${empty('No high councilors match.')}</td></tr>`;
+}
+
+/* ---------- ZOOM LINKS ---------- */
+const zData = () => (S.data && S.data.zoom) || { rows:[], groups:[], saved:false };
+const zRows = () => zData().rows || [];
+const zFind = k => zRows().find(z => z.key === k);
+// "9AM", "9:00 AM", "1 PM" → "09:00" / "13:00" (for the time picker)
+const zTime = t => { const m = String(t || '').match(/(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M/i); if (!m) return '';
+  let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; return `${String(h).padStart(2, '0')}:${m[2] || '00'}`; };
+const nextSunday = () => { const d = parseD(S.data.today); d.setDate(d.getDate() + (7 - d.getDay()) % 7); return iso(d); };
+const zWard = z => z.ward ? (WARD_NAMES[z.ward] || z.ward) : '';
+
+// The message people get. o = { title, date, time, msg }
+function inviteText(z, o) {
+  o = o || {};
+  const L = ['Antipolo Philippines Stake is inviting you to a Zoom meeting.', '', 'Topic: ' + (o.title || z.topic || z.name)];
+  if (o.date) L.push('Time: ' + fmtD(o.date, LONG) + (o.time ? ' · ' + to12(o.time) : '') + ' (Philippine time)');
+  if (o.msg) L.push('', o.msg);
+  L.push('', 'Join Zoom Meeting', z.link, '', 'Meeting ID: ' + z.id);
+  if (z.pass) L.push('Passcode: ' + z.pass);
+  L.push('', 'No link? Open the Zoom app, tap Join, then type the Meeting ID' + (z.pass ? ' and Passcode.' : '.'));
+  return L.join('\n');
+}
+async function copyText(t, msg) {
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+    if (!ok) return toast('Copy was blocked by the browser. Open “Send…” and copy from the box.', true);
+  }
+  toast(msg || 'Copied');
+}
+const waLink = t => 'https://wa.me/?text=' + encodeURIComponent(t);
+const mailLink = (subj, t) => 'mailto:?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(t);
+
+function pZoom() {
+  const Z = zData(), ed = ED(), F = S.zf, q = F.q.toLowerCase(), admin = S.data.me.role === 'admin';
+  const missing = Z.rows.filter(z => !z.pass);
+  main(`<div class="head"><div><h1>Zoom links</h1><p class="muted">Ready-to-send invitations for every stake, ward and organization room. When someone asks for a link, tap <b>Copy invitation</b>.</p></div>
+    ${ed && Z.saved ? '<button class="btn pri" id="zNew">+ Add Zoom room</button>' : ''}</div>
+  ${admin && !Z.saved ? `<div class="note">These rooms aren't in your MAIN sheet yet${Z.error ? ' (' + esc(Z.error) + ')' : ''}. In Apps Script, run <b>setupZoom</b> once to add the <b>Zoom Links</b> tab, then they can be edited here.</div>` : ''}
+  ${ed && missing.length ? `<div class="note">Missing passcode: <b>${missing.map(z => esc(z.name)).join(', ')}</b>. Open it with <b>Edit</b> and paste the invitation from Zoom.</div>` : ''}
+  ${ed ? `<div class="note info"><span><b>Running ward meetings at the same time?</b> All rooms belong to one Zoom account, and one account can only host one meeting at a time (two on some paid plans). A1, M2 and S2 all meet at 9 AM, and A2, M1 and S1 at 1 PM, so for simultaneous ward conferences give each ward's host their own Zoom account or make them alternative hosts.</span></div>` : ''}
+  <div class="toolbar"><input id="zq" class="input" placeholder="Search ward, meeting, ID…" value="${esc(F.q)}"></div>
+  <div id="zList"></div>`);
+  $('#zq').oninput = e => { F.q = e.target.value; drawZoom(); };
+  if ($('#zNew')) $('#zNew').onclick = () => zoomForm();
+  $('#zList').onclick = e => {
+    const b = e.target.closest('[data-za]'); if (!b) return;
+    const z = zFind(b.dataset.k), a = b.dataset.za;
+    if (a === 'inv') copyText(inviteText(z), 'Invitation copied · ' + z.name);
+    else if (a === 'link') copyText(z.link, 'Link copied');
+    else if (a === 'id') copyText(z.id.replace(/\s/g, ''), 'Meeting ID copied');
+    else if (a === 'pass') copyText(z.pass, 'Passcode copied');
+    else if (a === 'send') zoomSend(z);
+    else if (a === 'edit') zoomForm(z);
+  };
+  drawZoom();
+}
+function drawZoom() {
+  const Z = zData(), ed = ED() && Z.saved, q = S.zf.q.toLowerCase(), units = unitList();
+  let rows = Z.rows;
+  if (q) rows = rows.filter(z => [z.name, z.topic, z.ward, zWard(z), z.group, z.id, z.id.replace(/\s/g, ''), z.notes].join(' ').toLowerCase().includes(q));
+  const groups = [...new Set((Z.groups || []).concat(rows.map(z => z.group)))].filter(g => rows.some(z => z.group === g));
+  const card = z => {
+    const u = z.ward && unitFor(z.ward);
+    const sub = z.ward ? [zWard(z) !== z.name ? zWard(z) : '', u && u.time ? 'Sunday ' + u.time : ''].filter(Boolean).join(' · ') : z.topic;
+    return `<section class="card zm${z.ward ? ' ward' : ''}">
+      <div class="zm-h">${z.ward ? `<span class="zm-code">${esc(z.ward)}</span>` : `<span class="zm-ic">${icon('zoom')}</span>`}
+        <div class="grow"><h3>${esc(z.name)}</h3>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>
+        ${ed ? `<button class="btn sm" data-za="edit" data-k="${esc(z.key)}">Edit</button>` : ''}</div>
+      <div class="zm-meta">
+        <button class="zm-f" data-za="id" data-k="${esc(z.key)}" title="Copy meeting ID"><span>Meeting ID</span><b>${esc(z.id) || '—'}</b>${icon('copy')}</button>
+        ${z.pass ? `<button class="zm-f" data-za="pass" data-k="${esc(z.key)}" title="Copy passcode"><span>Passcode</span><b>${esc(z.pass)}</b>${icon('copy')}</button>`
+                 : '<div class="zm-f miss"><span>Passcode</span><b>Missing</b></div>'}
+      </div>
+      ${z.notes ? `<p class="sub zm-note">${esc(z.notes)}</p>` : ''}
+      <div class="zm-acts">
+        <button class="btn sm pri" data-za="inv" data-k="${esc(z.key)}">${icon('copy')}Copy invitation</button>
+        <button class="btn sm" data-za="send" data-k="${esc(z.key)}">${icon('send')}${z.ward ? 'Ward conference…' : 'Send…'}</button>
+        <button class="btn sm" data-za="link" data-k="${esc(z.key)}">Copy link</button>
+        <a class="btn sm" href="${esc(z.link)}" target="_blank" rel="noopener">Open</a>
+      </div></section>`;
+  };
+  $('#zList').innerHTML = groups.length ? groups.map(g => `<div class="head mt"><div><h2>${esc(g)}</h2>
+      ${g === 'Wards' ? '<p class="sub">For an online ward conference in an emergency. “Ward conference…” fills in the coming Sunday and the ward\'s meeting time.</p>' : ''}</div></div>
+    <div class="zm-grid">${rows.filter(z => z.group === g).map(card).join('')}</div>`).join('')
+    : empty(Z.rows.length ? 'No Zoom rooms match.' : 'No Zoom rooms yet.');
+}
+
+// Build a dated invitation, then copy it or send it by WhatsApp / email / the phone's share sheet
+function zoomSend(z) {
+  const u = z.ward && unitFor(z.ward), ward = !!z.ward;
+  const purposes = ward ? ['Ward Conference (online)', 'Ward Council', 'Bishopric Meeting', 'Ward Meeting', 'Other'] : ['Meeting', 'Training', 'Other'];
+  const titleFor = p => p === 'Other' ? (z.topic || z.name) : ward ? `${zWard(z)} · ${p}` : `${z.topic || z.name}${p === 'Meeting' ? '' : ' · ' + p}`;
+  const canShare = 'share' in navigator;
+  openForm((ward ? 'Ward conference · ' : 'Send invitation · ') + z.name, `
+    <div class="grid2"><label>Purpose<select id="zP">${opt(purposes, purposes[0])}</select></label>
+      <label>Title<input id="zT" value="${esc(titleFor(purposes[0]))}"></label></div>
+    <div class="grid2"><label>Date <span class="muted">(optional)</span><input type="date" id="zD" value="${ward ? nextSunday() : ''}"></label>
+      <label>Time<input type="time" id="zH" value="${ward && u ? zTime(u.time) : ''}"></label></div>
+    <label>Message <span class="muted">(optional)</span><input id="zM" placeholder="${ward ? 'e.g. Because of the typhoon, ward conference will be held online.' : 'e.g. Please join 10 minutes early.'}"></label>
+    <label>Invitation <span class="muted">(you can edit it)</span><textarea id="zTx" rows="11" class="mono-t"></textarea></label>
+    <div class="zm-send">
+      <button type="button" class="btn sm" id="zCopy">${icon('copy')}Copy</button>
+      <a class="btn sm" id="zWa" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="btn sm" id="zMail">Email</a>
+      ${canShare ? '<button type="button" class="btn sm" id="zShare">Share…</button>' : ''}
+    </div>
+    ${ward ? '<p class="hint">Ward conference online is for emergencies, as directed by the stake presidency.</p>' : ''}`,
+    async () => { await copyText($('#zTx').value, 'Invitation copied'); }, null, { save:'Copy & close' });
+  let edited = false;
+  const build = () => {
+    if (!edited) $('#zTx').value = inviteText(z, { title:$('#zT').value.trim(), date:$('#zD').value, time:$('#zH').value, msg:$('#zM').value.trim() });
+    const t = $('#zTx').value;
+    $('#zWa').href = waLink(t); $('#zMail').href = mailLink($('#zT').value.trim() || z.name, t);
+  };
+  $('#zP').onchange = () => { $('#zT').value = titleFor($('#zP').value); edited = false; build(); };
+  ['#zT', '#zD', '#zH', '#zM'].forEach(s => $(s).oninput = () => { edited = false; build(); });
+  $('#zTx').oninput = () => { edited = true; build(); };
+  $('#zCopy').onclick = () => copyText($('#zTx').value, 'Invitation copied');
+  if ($('#zShare')) $('#zShare').onclick = () => navigator.share({ title:$('#zT').value, text:$('#zTx').value }).catch(() => {});
+  build();
+}
+
+// Pulls the topic, link, meeting ID and passcode out of a pasted Zoom invitation
+function parseInvite(t) {
+  const g = re => ((String(t).match(re) || [])[1] || '').trim();
+  return { topic:g(/Topic:\s*(.+)/i), link:g(/(https:\/\/[\w.-]*zoom\.us\/j\/[^\s]+)/i), id:g(/Meeting ID:\s*([\d ]+)/i), pass:g(/Passcode:\s*(\S+)/i) };
+}
+
+function zoomForm(z) {
+  const Z = zData(), isNew = !z;
+  z = z || { group:'Stake meetings' };
+  openForm(isNew ? 'Add Zoom room' : 'Edit · ' + z.name, `
+    <label>Paste the invitation from Zoom <span class="muted">(fills the fields below)</span><textarea id="zPaste" rows="3" placeholder="Antipolo Philippines Stake is inviting you to a scheduled Zoom meeting…"></textarea></label>
+    <div class="grid2"><label>Group<select name="group">${optKeep(Z.groups || [], z.group)}</select></label>
+      <label>Ward <span class="muted">(ward rooms only)</span><select name="ward"><option value="">—</option>${S.data.lists.wards.filter(w => !/stake/i.test(w)).map(w => `<option value="${esc(w)}" ${unitKey(w) === unitKey(z.ward) ? 'selected' : ''}>${esc(wardLabel(w))}</option>`).join('')}</select></label></div>
+    <label>Name shown in the portal<input name="name" required value="${esc(z.name)}" placeholder="e.g. Antipolo 1st Ward"></label>
+    <label>Zoom topic<input name="topic" value="${esc(z.topic)}"></label>
+    <div class="grid2"><label>Meeting ID<input name="id" value="${esc(z.id)}" inputmode="numeric"></label>
+      <label>Passcode<input name="pass" value="${esc(z.pass)}"></label></div>
+    <label>Join link<input name="link" required value="${esc(z.link)}" placeholder="https://zoom.us/j/…"></label>
+    <label>Notes <span class="muted">(optional)</span><input name="notes" value="${esc(z.notes)}"></label>`,
+    async f => { if (z.key) f.key = z.key; const r = await api('saveZoom', f); toast(r.info || 'Saved'); },
+    z.key ? { label:'Remove', fn: async () => { await api('deleteZoom', { key:z.key }); toast('Removed'); } } : null);
+  $('#zPaste').oninput = e => {
+    const p = parseInvite(e.target.value), set = (n, v) => { if (v) $(`#dlg [name="${n}"]`).value = v; };
+    set('topic', p.topic); set('link', p.link); set('id', p.id); set('pass', p.pass);
+    if (p.link) toast('Filled from the invitation');
+  };
 }
 
 /* ---------- ANNOUNCEMENTS ---------- */
